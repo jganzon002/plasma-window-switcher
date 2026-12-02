@@ -12,6 +12,19 @@ including minimized windows. It excludes special windows and windows marked to
 skip the taskbar or switcher. Search uses substring matching, not fuzzy ranking.
 This is an independent project; Rofi and KDE are not bundled.
 
+## AI disclosure and project origins
+
+This started as a **personal desktop customization project** to bring a
+Rofi-inspired window search workflow to KDE Plasma Wayland. The implementation,
+installer, and project documentation were **generated or heavily assisted by
+OpenAI Codex**. Codex also assisted with review and the licensing assessment below.
+
+This repository has not undergone comprehensive human review, an independent
+security audit, or comprehensive runtime testing. Automated and mock-based checks
+do not establish correctness or compatibility in a running Plasma session.
+See [Validation status](#validation-status) for the checks performed and the
+remaining runtime gaps. Treat this as experimental code and review it before use.
+
 ## Dependencies
 
 - KDE Plasma and KWin 6.8+ in a Wayland session; no X11 support.
@@ -153,11 +166,83 @@ The disabled configuration entry may remain in `kwinrc`. A custom shortcut entry
 may also remain in KDE's shortcut configuration; remove it through System Settings
 if needed. No system packages are removed.
 
-## License and provenance
+## Maintenance and contributions
 
-[MIT](LICENSE). Project source was written for this repository; no third-party
-source files, images, icons, or vendored libraries are included. KDE documentation
-and API declarations were consulted for interface names; linked upstream source
-is reference material and is not relicensed here. Native KDE libraries, icons,
-and themes are provided by the user's installation under their own licenses.
-Rofi inspired the interaction; no Rofi source is included.
+Maintenance is on a **best-effort basis**, with no guarantees of continued
+development, support, response times, bug fixes, or compatibility with future
+Plasma releases. This is a personal customization project rather than a supported
+product.
+
+Contributions, bug reports, forks, and prospective maintainers are welcome. If you
+would like to help maintain the project, open an issue to discuss it. For runtime
+reports, include Plasma/KWin and Qt versions, confirmation of a Wayland session,
+reproduction steps, and expected versus actual behavior. Remove window titles,
+personal paths, and credentials from logs before sharing them. Please identify
+any third-party code or assets in contributions, including their sources, licenses,
+and required notices; do not assume they can be relicensed under MIT.
+
+## License and provenance review
+
+The repository is offered under [MIT](LICENSE) for the rights its contributors can
+grant. The MIT notice must accompany copies or substantial portions. The review
+below found **no identified conflict with retaining MIT for the current project
+files**. It is an AI-assisted source review, not independent legal clearance or a
+guarantee that all generated material is original or copyrightable.
+
+### Scope and findings
+
+All six tracked files, the single reachable initial commit, and the available
+generation history were reviewed. There are no bundled third-party libraries,
+binaries, icons, fonts, or images.
+
+| Files | Finding |
+| --- | --- |
+| `contents/ui/main.qml` | Generated for this project using KDE/Qt QML APIs. No substantial copied third-party implementation identified. |
+| `install.sh` | Generated package/configuration commands and shell control flow. No third-party script incorporation identified. |
+| `metadata.json` | Project values in KPackage's required schema; schema/API use is distinct from copying an implementation. |
+| `README.md`, `.gitignore` | Project documentation and conventional ignore patterns; no substantial third-party text identified. |
+| `LICENSE` | Standard MIT license text and a project contributor copyright notice; does not claim ownership of upstream work. |
+
+KDE API documentation, declarations, and examples were consulted during generation.
+In particular, the consulted
+[KWin quick-script example](https://github.com/KDE/kwin/blob/master/examples/quick-script/package/contents/ui/main.qml)
+is marked MIT and credits Vlad Zahorodnii. Comparing it with this project's QML
+found common imports, shortcut properties, thumbnail API names, and conventional
+QML structure, rather than substantial reuse of its list model, toggle algorithm,
+rendering transform, or positioning implementation. No example implementation
+was identified as incorporated; its author notice is recorded here as a reference,
+not an assertion that the example was copied.
+
+The consulted
+[KWin thumbnail declaration](https://github.com/KDE/kwin/blob/master/src/scripting/windowthumbnailitem.h)
+and [Plasma dialog declaration](https://github.com/KDE/libplasma/blob/master/src/plasmaquick/dialog.h)
+carry GPL-2.0-or-later notices. This project refers to their exposed QML types and
+properties; it does not include those headers or their implementation code. API
+use and functional inspiration do not by themselves establish that implementation
+code was copied. No Rofi source incorporation was identified.
+
+### Attribution requirements and limits
+
+No additional third-party source notice requirement was identified for the files
+currently included, beyond preserving this project's MIT notice. If an upstream
+MIT example is later copied or substantially adapted, preserve its copyright and
+permission notices. GPL implementation code must retain its notices and comply
+with its GPL terms; it cannot simply be labeled MIT. KDE's libraries, themes,
+and icons retain their own licenses, and this repository does not relicense them.
+
+MIT/Expat is listed as GPL-compatible by the
+[Free Software Foundation](https://www.gnu.org/licenses/license-list.html#Expat).
+Compatibility permits use in GPL-covered combinations; it does not erase the GPL
+or make upstream code MIT. Whether a particular in-process script and host form a
+combined work can require separate analysis; the
+[FSF's plug-in guidance](https://www.gnu.org/licenses/gpl-faq.html#GPLPlugins)
+discusses that distinction. A distribution bundling this script with KDE/Qt must
+review its combined-work and dependency obligations separately. This review does
+not settle that distribution question.
+
+No exhaustive comparison against all third-party projects or AI training sources
+was possible, and the repository has only one initial commit rather than a full
+independent provenance trail. No specific unresolved copying claim was found. If
+substantial upstream reuse is identified, resolve its attribution and licensing
+before distribution; the current MIT declaration is not permission to disregard
+that source's terms.
