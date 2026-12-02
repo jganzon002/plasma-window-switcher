@@ -1,0 +1,24 @@
+# Local credentials, agent state, and environment configuration
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+
+# Publication staging (used when the workspace's .git is read-only)
+.publication-repo/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+*~
+*.swp
+*.swo
+.DS_Store
+
+# Generated packages and logs
+*.kwinscript
+*.zip
+*.log
+__pycache__/

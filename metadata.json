@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "plasma-window-switcher",
+        "Name": "Plasma Window Switcher",
+        "Description": "Keyboard-driven window search with live previews for Plasma Wayland",
+        "Version": "1.0.0",
+        "License": "MIT",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "declarativescript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}
