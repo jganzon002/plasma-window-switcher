@@ -1,9 +1,9 @@
 # plasma-window-switcher
 
 A Rofi-inspired window search overlay built with native KDE QML components.
-The target is **KDE Plasma 6.8+ on Wayland**. This is experimental: it has not
-been validated interactively in a running Plasma session, and runtime compatibility
-is not established.
+The target is **KDE Plasma 6.8+ on Wayland**. The full overlay has passed a
+user-reported interactive test on Plasma/KWin 6.8.3 with Qt 6.12.1. This remains an
+experimental personal project; broader runtime compatibility is not established.
 
 The implementation provides case-insensitive substring search over window titles
 and application classes, keyboard selection, and a live preview of the highlighted
@@ -52,21 +52,24 @@ reconfigure. It checks the Wayland session variable, but does not enforce a KWin
 version or verify that the QML loaded successfully. Errors from installation or
 reconfiguration result in a nonzero exit status.
 
-Press **Meta+Space** to request the overlay. If the key is already assigned,
+Press **Win+Space** (called **Meta+Space** in KDE) to request the overlay. If the key is already assigned,
 resolve the conflict in System Settings as described below.
 
 For updates, run `git pull` and `./install.sh` again. To reload an already running
 copy, disable and re-enable **Plasma Window Switcher** in **System Settings →
 Window Management → KWin Scripts**, applying each change, or log out and back in.
-Reconfigure alone does not reload a running script's QML.
+Reconfigure alone does not reload a running script's QML. If the old behavior
+persists, use `./debug.sh restore` for a fresh-path test or log out and back in.
+The debug helper runs a temporary copy; rerun `./install.sh` after source changes
+so the installed package also contains the fixes for future sessions.
 
 ## Controls and configuration
 
-These are the implemented controls; interactive behavior still needs verification:
+Implemented controls:
 
 | Key | Action |
 | --- | --- |
-| Meta+Space | Toggle overlay; opening clears the query |
+| Win+Space (Meta+Space) | Toggle overlay; opening clears the query |
 | Text | Search window title or application class, ignoring case |
 | Down / Ctrl+N / Tab | Next result, wrapping |
 | Up / Ctrl+P / Shift+Tab | Previous result, wrapping |
@@ -78,7 +81,8 @@ virtual desktop when needed, unminimizes the window, and sets
 `workspace.activeWindow`.
 
 Change **Toggle Plasma Window Switcher** under **System Settings → Keyboard →
-Shortcuts → KWin**. The default shortcut may conflict with an existing action;
+Shortcuts → KWin**. Meta is the Windows/Super key, not Alt; KRunner on Alt+Space is separate.
+The default shortcut may conflict with an existing action;
 the installer does not resolve shortcut conflicts.
 
 There is no additional settings UI. Size and layout are defined in
@@ -87,9 +91,11 @@ Search result order follows KWin's window list, with no MRU sorting or fuzzy sco
 
 ## Known limitations and API details
 
-- **Runtime unverified:** keyboard focus, dismissal, global shortcut delivery,
-  desktop/activity switching, and live thumbnail rendering need testing in Plasma.
-- **Positioning:** the floating `PlasmaCore.Dialog` uses `OnScreenDisplay`, sizes
+- **Limited runtime coverage:** a user reported the full overlay working after
+  testing search, keyboard navigation, activation, previews, and dismissal on the
+  configuration below. Other versions and edge cases, including minimized windows
+  and cross-desktop/activity switching, have not been individually verified.
+- **Positioning:** the floating `PlasmaCore.Dialog` uses `PopupMenu` with `Qt.Popup`, sizes
   against `workspace.activeScreen`, and delegates placement to Plasma/KWin. It does
   not set screen coordinates. Centering on the active monitor is a design goal,
   not verified behavior; the dialog type alone does not establish that guarantee.
@@ -105,8 +111,76 @@ KWin exposes the C++ `WindowThumbnailItem` class to QML as
 **`KWin.WindowThumbnail`**. The preview uses that exported type with
 `wId: modelData.internalId`. See the
 [KDE declaration](https://invent.kde.org/plasma/kwin/-/blob/Plasma/6.8/src/scripting/windowthumbnailitem.h).
-The script uses `KWin.Workspace.windowList()` through a local `workspace` property
-and `KWin.ShortcutHandler`. It contains no X11 compatibility path.
+The script uses `KWin.Workspace.windows` through a local `workspace` property
+and `KWin.ShortcutHandler`. The declarative workspace exposes `windows` as a QML
+list property; `windowList()` belongs to the JavaScript workspace wrapper and
+cannot be called from this QML script. It contains no X11 compatibility path.
+
+## Diagnosing an overlay that does not open
+
+KWin hosts this script; restarting `plasmashell` does not reload it. An installed
+file can differ from the component still running in KWin's shared QML engine.
+A package listed as enabled or registered is not proof that its QML constructed
+successfully or that its shortcut can display the overlay.
+
+From a terminal in your Plasma session, run:
+
+```sh
+./debug.sh status
+./debug.sh probe
+```
+
+The probe temporarily unloads the full script and loads a small Plasma popup
+dialog from a fresh temporary path. It keeps the existing shortcut action name
+and persistent settings. Press Win+Space, type in the field, then press Escape.
+The probe logs construction, shortcut delivery, enumeration, visibility, and focus,
+without collecting window titles or typed text. If the key does nothing, invoke the action
+directly to distinguish shortcut delivery from QML execution:
+
+```sh
+./debug.sh invoke
+./debug.sh logs
+```
+
+Report the output and whether the field appeared and accepted typing. The minimal
+popup probe has been verified by a user to open and accept typing immediately
+on the installation described below. This does not validate the full switcher.
+After establishing that baseline, reload the full source checkout for comparison:
+
+```sh
+./debug.sh restore
+```
+
+These commands need `qdbus6` and access to the running session bus. Temporary QML
+copies are retained under the printed temporary directory for inspecting journal
+line numbers. They may be deleted after unloading the corresponding debug script.
+The helper does not modify installed package files or enable/shortcut settings;
+logging out ends the temporary script instances.
+
+The investigated installation reports Plasma 6.8.3, KWin 6.8.3, Qt 6.12.1,
+Kirigami 6.32.0, and libplasma 6.8.3. KPackage recognizes the installed package,
+and saved settings show it enabled with Meta+Space assigned. Journals show the
+shortcut reached an older component that still called `windowList()`, even though
+the installed file already used `windows`. A stale loaded component is therefore
+suspected; fresh-path loading bypassed that stale component. Direct D-Bus inspection and
+interactive testing are blocked in the development sandbox. A user subsequently
+verified probe construction, Win+Space delivery, window enumeration, and dialog
+visibility. The normal-dialog probe reported Qt focus but did not accept typing.
+A follow-up user test confirmed that `Qt.Popup` with
+`PlasmaCore.Dialog.PopupMenu` accepts typing without clicking first, with key and
+text-edit events in the journal. The full switcher now uses that verified popup
+configuration. After loading the full source with `./debug.sh restore`, the user
+reported the full overlay working, following the requested search, navigation,
+activation, preview, and dismissal checks. Win+Space is also handled locally while the popup owns
+the keyboard grab.
+
+API review uses the matching
+[KWin v6.8.3 workspace declaration](https://github.com/KDE/kwin/blob/v6.8.3/src/scripting/workspace_wrapper.h),
+[thumbnail declaration](https://github.com/KDE/kwin/blob/v6.8.3/src/scripting/windowthumbnailitem.h),
+[script D-Bus interface](https://github.com/KDE/kwin/blob/v6.8.3/src/scripting/org.kde.kwin.Script.xml),
+installed Window headers, and installed Qt/Plasma QML type descriptions.
+Broader runtime verification is still required beyond that single tested setup. Standalone linting resolves the installed
+Plasma/Qt modules but cannot resolve KWin's embedded QML module.
 
 ## Validation status
 
@@ -117,13 +191,22 @@ Verified during development:
 - Extracted JavaScript logic checks for search, exclusions, navigation, selection,
   activation assignments, and stale-window handling, using mock workspace objects.
 - Installer update and D-Bus fallbacks using mocked commands.
+- Uninstaller command order, D-Bus fallback, offline removal, and error exits using
+  mocked commands; no live-session uninstallation test was performed.
 
-The logic and installer checks above were ad hoc development checks, not a bundled
-test suite, and do not validate KWin's runtime API behavior.
+The earlier logic and installer checks were ad hoc development checks. A small
+regression suite for declarative window enumeration, activation, stale selections,
+and local Win+Space handling is now included under `tests/`. Mock-based checks do
+not validate KWin's runtime behavior.
+
+A user subsequently confirmed that the full overlay works on the Plasma/KWin
+6.8.3 and Qt 6.12.1 setup described above. This was a manual smoke test, not
+comprehensive human review, automated compositor testing, or verification of every
+navigation variant and desktop/activity configuration.
 
 ```sh
 python3 -m json.tool metadata.json >/dev/null
-bash -n install.sh
+bash -n install.sh uninstall.sh debug.sh
 qmllint contents/ui/main.qml
 ```
 
@@ -132,7 +215,20 @@ Standalone linting was run and reported unresolved KWin imports and related type
 warnings: KWin registers its module inside the compositor. Linting is incomplete,
 and its exit status alone must not be treated as a compatibility test.
 An isolated headless runtime check could not start because the development sandbox
-denied D-Bus socket creation. No successful compositor runtime test is claimed.
+denied D-Bus socket creation. Runtime results above were reported by the user
+from their live session; the agent could not interact with that session directly.
+
+A subsequent user test on KWin 6.8.3 confirmed that the shortcut reached the
+script, but opening failed on the invalid `windowList()` call. Both enumeration
+and activation lookups now use indexed snapshots of the declarative `windows`
+property. This fix has regression coverage with a QML-list-shaped mock. The
+popup keyboard-grab fix then enabled the successful user smoke test.
+
+Run the optional regression checks with Node.js (built-in modules only):
+
+```sh
+node --test tests/window-list.test.cjs
+```
 
 Before relying on the script, test in a Plasma 6.8+ Wayland session:
 
@@ -148,7 +244,19 @@ Before relying on the script, test in a Plasma 6.8+ Wayland session:
 
 ## Uninstallation
 
-Disable the script in **KWin Scripts** and apply before removing the package:
+From your checkout, run:
+
+```sh
+./uninstall.sh
+```
+
+The uninstaller disables the script, asks KWin to unload it using `qdbus6` (with
+`busctl` as a fallback), and removes the installed user package. Run it as your
+normal user, without `sudo`. It works independently of your current directory.
+If KWin cannot be reached, package removal still proceeds; the script exits with
+an error and asks you to log out and back in to unload any running copy.
+
+Alternatively, disable the script in **KWin Scripts** and apply, then run:
 
 ```sh
 kwriteconfig6 --file kwinrc --group Plugins --key plasma-window-switcherEnabled false
@@ -191,14 +299,17 @@ guarantee that all generated material is original or copyrightable.
 
 ### Scope and findings
 
-All six tracked files, the single reachable initial commit, and the available
-generation history were reviewed. There are no bundled third-party libraries,
-binaries, icons, fonts, or images.
+The initial review covered all six original tracked files, the initial commit,
+and the available generation history. The subsequently added `uninstall.sh` and
+regression checks were also generated for this project and reviewed for third-party
+incorporation. Diagnostic scripts and probe QML were subsequently authored for this
+project using the same exposed APIs; no upstream implementation was copied.
+There are no bundled third-party libraries, binaries, icons, fonts, or images.
 
 | Files | Finding |
 | --- | --- |
 | `contents/ui/main.qml` | Generated for this project using KDE/Qt QML APIs. No substantial copied third-party implementation identified. |
-| `install.sh` | Generated package/configuration commands and shell control flow. No third-party script incorporation identified. |
+| `install.sh`, `uninstall.sh` | Generated package/configuration commands and shell control flow. No third-party script incorporation identified. |
 | `metadata.json` | Project values in KPackage's required schema; schema/API use is distinct from copying an implementation. |
 | `README.md`, `.gitignore` | Project documentation and conventional ignore patterns; no substantial third-party text identified. |
 | `LICENSE` | Standard MIT license text and a project contributor copyright notice; does not claim ownership of upstream work. |
@@ -241,8 +352,7 @@ review its combined-work and dependency obligations separately. This review does
 not settle that distribution question.
 
 No exhaustive comparison against all third-party projects or AI training sources
-was possible, and the repository has only one initial commit rather than a full
-independent provenance trail. No specific unresolved copying claim was found. If
+was possible, and the available history is not a full independent provenance trail. No specific unresolved copying claim was found. If
 substantial upstream reuse is identified, resolve its attribution and licensing
 before distribution; the current MIT declaration is not permission to disregard
 that source's terms.

@@ -20,14 +20,26 @@ Item {
     property bool hadFocus: false
     property size outputSize: Qt.size(1280, 800)
 
+    Component.onCompleted: console.info("[plasma-window-switcher] popup-input-v1 constructed")
+
     function eligible(window) {
         return window && !window.specialWindow && !window.skipTaskbar
             && !window.skipSwitcher;
     }
 
+    function windowSnapshot() {
+        // Declarative KWin exposes a QML list property, not windowList().
+        // Copy by index: QQmlListProperty need not provide Array methods.
+        const snapshot = [];
+        const managed = workspace.windows;
+        for (let i = 0; i < managed.length; ++i)
+            snapshot.push(managed[i]);
+        return snapshot;
+    }
+
     function refreshWindows(excludedWindow) {
         const next = [];
-        const all = workspace.windowList();
+        const all = windowSnapshot();
         for (let i = 0; i < all.length; ++i) {
             if (all[i] !== excludedWindow)
                 next.push(all[i]);
@@ -97,7 +109,7 @@ Item {
     function activateSelected() {
         const selectedWindow = root.selectedWindow;
         // Recheck membership: a window may have closed since the last key press.
-        const live = workspace.windowList();
+        const live = windowSnapshot();
         if (!selectedWindow || live.indexOf(selectedWindow) < 0 || !eligible(selectedWindow)) {
             refreshWindows(null);
             return;
@@ -125,7 +137,7 @@ Item {
     KWin.ShortcutHandler {
         name: "plasma-window-switcher-toggle"
         text: qsTr("Toggle Plasma Window Switcher")
-        sequence: "Meta+Space"
+        sequence: "Meta+Space" // Meta is the Windows/Super key; Alt+Space is separate.
         onActivated: root.toggle()
     }
 
@@ -158,8 +170,9 @@ Item {
         id: dialog
         title: "Plasma Window Switcher — Search overlay"
         location: PlasmaCore.Types.Floating
-        type: PlasmaCore.Dialog.OnScreenDisplay
-        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
+        // An internal popup grab routes real keyboard events, beyond Qt focus alone.
+        type: PlasmaCore.Dialog.PopupMenu
+        flags: Qt.Popup | Qt.FramelessWindowHint
         hideOnWindowDeactivate: true
         visible: false
 
@@ -198,7 +211,10 @@ Item {
                     Keys.priority: Keys.BeforeItem
                     Keys.onPressed: function(event) {
                         const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                        if (event.key === Qt.Key_Escape) {
+                        // KWin's popup grab may consume the chord before global shortcuts.
+                        if (event.key === Qt.Key_Space && event.modifiers === Qt.MetaModifier) {
+                            root.close();
+                        } else if (event.key === Qt.Key_Escape) {
                             root.close();
                         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             root.activateSelected();
