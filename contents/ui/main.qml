@@ -18,7 +18,8 @@ Item {
     readonly property var selectedWindow: windowList.currentIndex >= 0
         && windowList.currentIndex < matches.length ? matches[windowList.currentIndex] : null
     property bool hadFocus: false
-    property size outputSize: Qt.size(1280, 800)
+    property rect outputGeometry: Qt.rect(0, 0, 1280, 800)
+    readonly property size outputSize: Qt.size(outputGeometry.width, outputGeometry.height)
 
     // Bump with behavior changes: the journal line shows which copy KWin is running.
     readonly property string buildTag: "fuzzy-search-v1"
@@ -176,24 +177,37 @@ Item {
         windows = [];
     }
 
+    function centerDialog() {
+        if (!dialog.visible || dialog.width <= 0 || dialog.height <= 0)
+            return;
+        // This is an in-process KWin popup: its QPA surface supports global geometry.
+        // Output and dialog dimensions are already in logical pixels.
+        dialog.x = Math.round(outputGeometry.x + Math.max(0, (outputGeometry.width - dialog.width) / 2));
+        dialog.y = Math.round(outputGeometry.y + Math.max(0, (outputGeometry.height - dialog.height) / 2));
+    }
+
     function toggle() {
         if (dialog.visible) {
             close();
             return;
         }
-        // Size for the active output; Plasma/KWin owns surface placement.
+        // Capture the active output before the popup takes the keyboard grab.
         const output = workspace.activeScreen;
-        if (output)
-            outputSize = Qt.size(output.geometry.width, output.geometry.height);
+        if (output) {
+            const geometry = output.geometry;
+            outputGeometry = Qt.rect(geometry.x, geometry.y, geometry.width, geometry.height);
+        }
         hadFocus = false;
         searchField.text = "";
         refreshWindows(null);
         dialog.visible = true;
+        centerDialog();
         dialog.requestActivate();
         searchField.forceActiveFocus(Qt.ShortcutFocusReason);
         // The surface may not be mapped until the next event-loop iteration.
         Qt.callLater(function() {
             if (dialog.visible) {
+                root.centerDialog();
                 dialog.requestActivate();
                 searchField.forceActiveFocus(Qt.ShortcutFocusReason);
             }
@@ -269,6 +283,10 @@ Item {
         flags: Qt.Popup | Qt.FramelessWindowHint
         hideOnWindowDeactivate: true
         visible: false
+
+        // Plasma can adjust its margins/size on mapping or a theme change.
+        onWidthChanged: root.centerDialog()
+        onHeightChanged: root.centerDialog()
 
         onActiveChanged: {
             if (active) {

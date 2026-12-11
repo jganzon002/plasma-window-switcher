@@ -163,3 +163,28 @@ test('Win+Space closes the grabbed popup without swallowing ordinary spaces', ()
     assert.equal(closed, 2);
     assert.equal(escape.accepted, true);
 });
+
+test('popup centering uses output origins and actual dimensions, including after resize', () => {
+    const context = harness([]);
+    context.dialog = { visible: true, width: 800, height: 400 };
+    for (const geometry of [
+        { x: 0, y: 0, width: 1920, height: 1080 },
+        { x: 1920, y: 0, width: 2560, height: 1440 },
+        { x: -1920, y: -1080, width: 1920, height: 1080 },
+        { x: 0, y: 1080, width: 1280, height: 720 },
+    ]) {
+        context.outputGeometry = geometry;
+        context.centerDialog();
+        assert.equal(context.dialog.x + context.dialog.width / 2, geometry.x + geometry.width / 2);
+        assert.equal(context.dialog.y + context.dialog.height / 2, geometry.y + geometry.height / 2);
+    }
+    context.dialog.width = 1000;
+    context.dialog.height = 500;
+    context.centerDialog();
+    assert.equal(context.dialog.x, 140);
+    assert.equal(context.dialog.y, 1190);
+    context.dialog.visible = false;
+    context.dialog.width = 600;
+    context.centerDialog();
+    assert.equal(context.dialog.x, 140, 'hidden popup is not repositioned');
+});

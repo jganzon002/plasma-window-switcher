@@ -107,10 +107,12 @@ order, not MRU). Scoring weights are constants in `fuzzyScore()` in `contents/ui
   testing search, keyboard navigation, activation, previews, and dismissal on the
   configuration below. Other versions and edge cases, including minimized windows
   and cross-desktop/activity switching, have not been individually verified.
-- **Positioning:** the floating `PlasmaCore.Dialog` uses `PopupMenu` with `Qt.Popup`, sizes
-  against `workspace.activeScreen`, and delegates placement to Plasma/KWin. It does
-  not set screen coordinates. Centering on the active monitor is a design goal,
-  not verified behavior; the dialog type alone does not establish that guarantee.
+- **Positioning:** the floating `PlasmaCore.Dialog` uses `PopupMenu` with `Qt.Popup`.
+  On opening, it sizes and centers within `workspace.activeScreen.geometry`, using
+  logical coordinates and the actual dialog size including Plasma margins. This
+  in-process KWin surface supports explicit positioning. Centering is re-applied
+  after mapping and size changes. Coordinate regression checks cover offset and
+  negative-origin outputs; the new placement still needs live-session confirmation.
 - Activation and search focus are requested immediately and again on the next
   event-loop iteration. This does not prove the surface has mapped or gained focus.
 - Minimized or non-visible clients may show their last available preview frame.
@@ -217,7 +219,7 @@ Verified during development:
 
 The earlier logic and installer checks were ad hoc development checks. A small
 regression suite for declarative window enumeration, activation, stale selections,
-and local Win+Space handling is now included under `tests/`. Mock-based checks do
+local Win+Space handling, and popup centering is now included under `tests/`. Mock-based checks do
 not validate KWin's runtime behavior.
 
 A user subsequently confirmed that the full overlay works on the Plasma/KWin
