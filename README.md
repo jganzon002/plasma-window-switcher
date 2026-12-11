@@ -58,10 +58,14 @@ resolve the conflict in System Settings as described below.
 For updates, run `git pull` and `./install.sh` again. To reload an already running
 copy, disable and re-enable **Plasma Window Switcher** in **System Settings →
 Window Management → KWin Scripts**, applying each change, or log out and back in.
-Reconfigure alone does not reload a running script's QML. If the old behavior
-persists, use `./debug.sh restore` for a fresh-path test or log out and back in.
-The debug helper runs a temporary copy; rerun `./install.sh` after source changes
-so the installed package also contains the fixes for future sessions.
+Reconfigure alone does not reload a running script's QML, and re-enabling it can
+still run a cached older copy from the same path. To check which copy is running,
+look for the `[plasma-window-switcher] <build tag> constructed` journal line
+(`./debug.sh logs`); the tag is `buildTag` in `contents/ui/main.qml`. If the old
+behavior persists, `./debug.sh restore` loads the checkout from a fresh path
+without logging out. The debug helper runs a temporary copy; rerun `./install.sh`
+after source changes so the installed package also contains the fixes for future
+sessions.
 
 ## Controls and configuration
 
@@ -159,7 +163,16 @@ After establishing that baseline, reload the full source checkout for comparison
 ./debug.sh restore
 ```
 
-These commands need `qdbus6` and access to the running session bus. Temporary QML
+KWin 6.8.3 numbers a newly loaded script by how many scripts are loaded, so after
+an unload the number can belong to a script that still holds its
+`/Scripting/ScriptN` D-Bus path. The new script then cannot register that path,
+and `run` reaches the other script: nothing starts and nothing is logged, leaving
+Win+Space unbound. `restore` and `probe` detect a taken number, reserve it with an
+idle placeholder script, load again, and unload the placeholders once started.
+The helper inspects only `/Scripting`, because introspecting KWin's whole D-Bus
+tree floods its journal with `borderActivated` warnings.
+
+These commands need `qdbus6`, `dbus-send`, and access to the running session bus. Temporary QML
 copies are retained under the printed temporary directory for inspecting journal
 line numbers. They may be deleted after unloading the corresponding debug script.
 The helper does not modify installed package files or enable/shortcut settings;

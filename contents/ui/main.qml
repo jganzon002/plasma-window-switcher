@@ -20,7 +20,10 @@ Item {
     property bool hadFocus: false
     property size outputSize: Qt.size(1280, 800)
 
-    Component.onCompleted: console.info("[plasma-window-switcher] popup-input-v1 constructed")
+    // Bump with behavior changes: the journal line shows which copy KWin is running.
+    readonly property string buildTag: "fuzzy-search-v1"
+
+    Component.onCompleted: console.info("[plasma-window-switcher] " + buildTag + " constructed")
 
     function eligible(window) {
         return window && !window.specialWindow && !window.skipTaskbar

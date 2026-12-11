@@ -30,20 +30,57 @@ unload_checked() {
     return 1
 }
 
+script_numbers() {
+    # Introspect only /Scripting: listing KWin's whole object tree floods its journal.
+    dbus-send --session --print-reply --dest=org.kde.KWin /Scripting \
+        org.freedesktop.DBus.Introspectable.Introspect \
+        | grep -o '<node name="Script[0-9]*"' | grep -o '[0-9][0-9]*' || true
+}
+
+unload_placeholders() {
+    local placeholder
+    for placeholder in "$@"; do
+        unload_checked "$placeholder"
+    done
+}
+
 load_fresh() {
     # A new URL avoids reusing an old component in KWin's shared QML engine.
-    local debug_directory script_id
+    local debug_directory script_id taken attempt placeholders=()
     debug_directory=$(mktemp -d "${TMPDIR:-/tmp}/plasma-window-switcher-debug.XXXXXX")
     cp -- "$1" "$debug_directory/main.qml"
+    printf 'import QtQuick\nItem {}\n' > "$debug_directory/placeholder.qml"
     echo "Diagnostic source retained at: $debug_directory/main.qml"
-    script_id=$(kwin_script loadDeclarativeScript "$debug_directory/main.qml" "$2")
-    if [[ ! $script_id =~ ^[0-9]+$ ]]; then
-        echo "KWin did not return a valid script id: $script_id" >&2
+
+    # KWin 6.8.3 numbers a new script by how many scripts are loaded, so after an
+    # unload the number can belong to a script still holding /Scripting/ScriptN.
+    # The new script then cannot register that path, and run reaches the other one:
+    # nothing starts and nothing is logged. Fill such numbers with idle placeholders.
+    taken=" $(script_numbers | tr '\n' ' ') "
+    for ((attempt = 0; attempt < 10; ++attempt)); do
+        script_id=$(kwin_script loadDeclarativeScript "$debug_directory/main.qml" "$2")
+        if [[ ! $script_id =~ ^[0-9]+$ ]]; then
+            echo "KWin did not return a valid script id: $script_id" >&2
+            unload_placeholders "${placeholders[@]}"
+            exit 1
+        fi
+        [[ $taken != *" $script_id "* ]] && break
+        echo "Script number $script_id is held by another script; reserving it with a placeholder."
+        unload_checked "$2"
+        placeholders+=("pws-id-placeholder-$attempt")
+        kwin_script loadDeclarativeScript "$debug_directory/placeholder.qml" "${placeholders[-1]}" >/dev/null
+    done
+    if [[ $taken == *" $script_id "* ]]; then
+        echo "Could not obtain a free script number after $attempt attempts." >&2
+        unload_checked "$2"
+        unload_placeholders "${placeholders[@]}"
         exit 1
     fi
+
     qdbus6 org.kde.KWin "/Scripting/Script$script_id" org.kde.kwin.Script.run
-    echo "Registration after run: $(kwin_script isScriptLoaded "$2")"
-    echo 'Load/run requested. Check the journal; registration alone does not prove QML construction.'
+    echo "Started as /Scripting/Script$script_id; registration: $(kwin_script isScriptLoaded "$2")"
+    unload_placeholders "${placeholders[@]}"
+    echo 'Check `./debug.sh logs` for the "constructed" line and its build tag.'
 }
 
 case ${1:-status} in
