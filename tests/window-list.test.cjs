@@ -48,6 +48,73 @@ test('opening enumerates a declarative list and applies switcher exclusions', ()
     assert.equal(context.selectedWindow, editor);
 });
 
+function search(windows, query) {
+    const context = harness(windows);
+    context.refreshWindows(null);
+    context.searchField.text = query;
+    context.filterWindows(true);
+    return context;
+}
+
+// Copy into this realm: arrays built inside the vm context have a different prototype.
+const captions = context => Array.from(context.matches, match => match.caption);
+
+test('fuzzy search excludes non-matches and ranks acronym/word-start matches first', () => {
+    const office = window({ caption: 'Untitled 1 — LibreOffice Writer', resourceClass: 'libreoffice-writer' });
+    const firefox = window({ caption: 'GitHub — Mozilla Firefox', resourceClass: 'firefox' });
+    const kate = window({ caption: 'main.qml — Kate', resourceClass: 'kate' });
+    let context = search([office, kate, firefox], 'ff');
+    assert.deepEqual(captions(context), [firefox.caption, office.caption]);
+    assert.equal(context.selectedWindow, firefox);
+
+    const shows = window({ caption: 'Movies and Shows Catalog', resourceClass: 'org.kde.dolphin' });
+    const code = window({ caption: 'main.qml - project - Visual Studio Code', resourceClass: 'code' });
+    context = search([shows, kate, code], 'VSC');
+    assert.deepEqual(captions(context), [code.caption, shows.caption]);
+});
+
+test('fuzzy search favors prefixes and consecutive runs, and spans app and title', () => {
+    const video = window({ caption: 'Skateboarding.mkv — mpv', resourceClass: 'mpv' });
+    const kate = window({ caption: 'notes.txt — Kate', resourceClass: 'kate' });
+    assert.deepEqual(captions(search([video, kate], 'kat')), [kate.caption, video.caption]);
+
+    const scattered = window({ caption: 'Pocket checklist', resourceClass: 'notes' });
+    const runs = window({ caption: 'Bookkeeping', resourceClass: 'org.kde.kmymoney' });
+    assert.equal(search([scattered, runs], 'okk').matches[0], runs);
+
+    const terminal = window({ caption: 'main.qml', resourceClass: 'konsole' });
+    assert.deepEqual(captions(search([video, kate, terminal], 'kate notes')), [kate.caption]);
+    assert.equal(search([video, kate], 'zzz').matches.length, 0);
+    assert.equal(search([video, kate], 'zzz').selectedWindow, null);
+});
+
+test('empty query keeps KWin order and equal scores keep it as a tie-break', () => {
+    const windows = ['Charlie', 'alpha', 'Bravo'].map(caption => window({ caption, resourceClass: 'app' }));
+    assert.deepEqual(captions(search(windows, '  ')), ['Charlie', 'alpha', 'Bravo']);
+    const twins = ['Report draft', 'Report final'].map(caption => window({ caption, resourceClass: 'app' }));
+    assert.deepEqual(captions(search(twins, 'report')), ['Report draft', 'Report final']);
+});
+
+test('query changes reset selection to the top match; live updates keep it', () => {
+    const windows = ['Terminal one', 'Terminal two', 'Editor'].map(caption =>
+        window({ caption, resourceClass: 'app' }));
+    const context = search(windows, 'term');
+    context.windowList.currentIndex = 1;
+    context.filterWindows(false); // e.g. a caption change while searching
+    assert.equal(context.selectedWindow, windows[1]);
+    context.searchField.text = 'termi';
+    context.filterWindows(true); // the search field's onTextChanged path
+    assert.equal(context.windowList.currentIndex, 0);
+    assert.equal(context.selectedWindow, windows[0]);
+});
+
+test('fuzzy scorer keeps indices aligned for characters that fold to two units', () => {
+    const context = harness([]);
+    assert.equal(context.foldText('İstanbul').length, 'İstanbul'.length);
+    assert.notEqual(context.fuzzyScore(context.foldText('İST'), 'İstanbul'), null);
+    assert.equal(context.fuzzyScore('abc', 'ab'), null);
+});
+
 test('activation checks live list membership and unminimizes selection', () => {
     const editor = window({ minimized: true });
     const context = harness([editor]);

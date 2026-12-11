@@ -48,19 +48,110 @@ Item {
         filterWindows(false);
     }
 
+    function foldText(text) {
+        // Lower-case per UTF-16 unit so indices stay aligned with the original text
+        // (some characters, such as U+0130, lower-case to two units and are kept).
+        let folded = "";
+        for (let i = 0; i < text.length; ++i) {
+            const lower = text[i].toLocaleLowerCase();
+            folded += lower.length === 1 ? lower : text[i];
+        }
+        return folded;
+    }
+
+    function fuzzyScore(query, text) {
+        // Case-insensitive subsequence score, or null when query is not a subsequence.
+        // `query` must already be folded with foldText(). Higher is better.
+        const MATCH = 16, START = 16, BOUNDARY = 10, CAMEL = 8, CONSECUTIVE = 12;
+        const FIRST_CHAR_MULTIPLIER = 2, PREFIX = 24;
+        const GAP_OPEN = 3, GAP_EXTEND = 1, LEADING_GAP_MAX = 15;
+        const n = text.length, m = query.length;
+        if (!m)
+            return 0;
+        if (m > n)
+            return null;
+        const lower = foldText(text);
+        let found = 0;
+        for (let i = 0; i < n && found < m; ++i) {
+            if (lower[i] === query[found])
+                ++found;
+        }
+        if (found < m)
+            return null;
+
+        const separators = " \t-_.,:;/\\|()[]{}<>\"'@#~+*=·—–";
+        const bonus = [];
+        for (let i = 0; i < n; ++i) {
+            const current = text[i], previous = i > 0 ? text[i - 1] : "";
+            if (i === 0)
+                bonus.push(START);
+            else if (separators.includes(previous))
+                bonus.push(BOUNDARY);
+            else if (previous !== previous.toLocaleUpperCase() && current !== current.toLocaleLowerCase())
+                bonus.push(CAMEL); // lower → upper transition, e.g. "LibreOffice"
+            else
+                bonus.push(0);
+        }
+
+        // best[i]: highest score with the current query character matched at text[i].
+        let best = [];
+        for (let i = 0; i < n; ++i) {
+            best.push(lower[i] === query[0]
+                ? MATCH + bonus[i] * FIRST_CHAR_MULTIPLIER - Math.min(i, LEADING_GAP_MAX)
+                : -Infinity);
+        }
+        for (let j = 1; j < m; ++j) {
+            const next = [];
+            let gapBest = -Infinity; // best predecessor leaving a gap before i
+            for (let i = 0; i < n; ++i) {
+                if (i >= 2)
+                    gapBest = Math.max(gapBest - GAP_EXTEND, best[i - 2] - GAP_OPEN);
+                if (i < j || lower[i] !== query[j]) {
+                    next.push(-Infinity);
+                    continue;
+                }
+                const predecessor = Math.max(best[i - 1] + CONSECUTIVE, gapBest);
+                next.push(predecessor === -Infinity ? -Infinity : predecessor + MATCH + bonus[i]);
+            }
+            best = next;
+        }
+        let score = Math.max.apply(null, best);
+        if (score === -Infinity)
+            return null;
+        if (lower.startsWith(query))
+            score += PREFIX;
+        return score;
+    }
+
+    function windowScore(window, query) {
+        // Score title, app, and "app title" separately so queries may span both.
+        const title = String(window.caption || "");
+        const app = String(window.resourceClass || "");
+        let score = null;
+        for (const text of [title, app, app + " " + title]) {
+            const candidate = fuzzyScore(query, text);
+            if (candidate !== null && (score === null || candidate > score))
+                score = candidate;
+        }
+        return score;
+    }
+
     function filterWindows(resetSelection) {
         const previous = resetSelection ? null : selectedWindow;
-        const query = searchField.text.trim().toLocaleLowerCase();
-        const next = [];
+        const query = foldText(searchField.text.trim());
+        const scored = [];
         for (let i = 0; i < windows.length; ++i) {
             const window = windows[i];
             if (!eligible(window))
                 continue;
-            const title = String(window.caption || "").toLocaleLowerCase();
-            const app = String(window.resourceClass || "").toLocaleLowerCase();
-            if (!query || title.includes(query) || app.includes(query))
-                next.push(window);
+            const score = query ? windowScore(window, query) : 0;
+            if (score !== null)
+                scored.push({ window: window, score: score, order: i });
         }
+        // Best score first; ties (and an empty query) keep KWin's window order.
+        if (query)
+            scored.sort(function(a, b) { return b.score - a.score || a.order - b.order; });
+        const next = scored.map(function(entry) { return entry.window; });
         matches = next;
         const previousIndex = previous ? next.indexOf(previous) : -1;
         windowList.currentIndex = next.length ? Math.max(0, previousIndex) : -1;

@@ -5,11 +5,11 @@ The target is **KDE Plasma 6.8+ on Wayland**. The full overlay has passed a
 user-reported interactive test on Plasma/KWin 6.8.3 with Qt 6.12.1. This remains an
 experimental personal project; broader runtime compatibility is not established.
 
-The implementation provides case-insensitive substring search over window titles
+The implementation provides case-insensitive fuzzy search over window titles
 and application classes, keyboard selection, and a live preview of the highlighted
 window. It is intended to search across monitors, desktops, and activities,
 including minimized windows. It excludes special windows and windows marked to
-skip the taskbar or switcher. Search uses substring matching, not fuzzy ranking.
+skip the taskbar or switcher. Results are ranked by a small built-in fuzzy scorer.
 This is an independent project; Rofi and KDE are not bundled.
 
 ## AI disclosure and project origins
@@ -70,7 +70,7 @@ Implemented controls:
 | Key | Action |
 | --- | --- |
 | Win+Space (Meta+Space) | Toggle overlay; opening clears the query |
-| Text | Search window title or application class, ignoring case |
+| Text | Fuzzy-search window title and application class, ignoring case; the best match is selected |
 | Down / Ctrl+N / Tab | Next result, wrapping |
 | Up / Ctrl+P / Shift+Tab | Previous result, wrapping |
 | Enter / Return | Activate selection and close |
@@ -87,7 +87,15 @@ the installer does not resolve shortcut conflicts.
 
 There is no additional settings UI. Size and layout are defined in
 `contents/ui/main.qml`; changes require updating and reloading the script.
-Search result order follows KWin's window list, with no MRU sorting or fuzzy scores.
+Search is a case-insensitive subsequence match against the window title, the
+application class (`resourceClass`), and `"class title"` combined, keeping the highest
+score, so a query such as `kate notes` can span both. Windows that do not match are
+hidden, and the rest are sorted best first. The scorer favors exact prefixes,
+consecutive characters, and characters that start a word or camel-case hump, so `ff`
+ranks **F**ire**f**ox above Libre**Off**ice and `vsc` finds **V**isual **S**tudio **C**ode.
+Every change to the query re-selects the top result, so Enter switches to the best
+match. Equal scores, and an empty query, keep KWin's window list order (stacking
+order, not MRU). Scoring weights are constants in `fuzzyScore()` in `contents/ui/main.qml`.
 
 ## Known limitations and API details
 
